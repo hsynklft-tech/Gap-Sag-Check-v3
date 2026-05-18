@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>GAP-SAG Teknik Denetçi</title>
+<style>
+  :root {
+    --gap-color: #DAA520; /* Sarı/Altın */
+    --sag-color: #000080; /* Lacivert */
+    --red: #FF0000;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f0f2f5; color: #333; padding: 15px; }
+  
+  .card { background: #fff; border-radius: 12px; padding: 15px; margin-bottom: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+  h1 { font-size: 18px; color: #1F3864; text-align: center; margin-bottom: 15px; }
+  
+  /* Giriş Grupları: Sol (Hedef) ve Sağ (Ölçülen) */
+  .input-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 15px; }
+  .input-column { display: flex; flex-direction: column; gap: 12px; }
+  .column-title { font-size: 11px; font-weight: bold; color: #888; text-transform: uppercase; text-align: center; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+
+  .input-box { display: flex; flex-direction: column; gap: 4px; }
+  label { font-size: 12px; font-weight: bold; }
+  
+  /* Renk Kodları */
+  .label-gap { color: var(--gap-color); }
+  .label-sag { color: var(--sag-color); }
+  
+  input { width: 100%; padding: 12px; border: 2px solid #ddd; border-radius: 8px; font-size: 16px; font-weight: bold; text-align: center; outline: none; }
+  #tGap, #mGap { border-color: var(--gap-color); }
+  #tSag, #mSag { border-color: var(--sag-color); }
+  input:focus { background: #fff; box-shadow: 0 0 5px rgba(0,0,0,0.1); }
+
+  .verdict { padding: 14px; border-radius: 8px; text-align: center; font-weight: bold; font-size: 15px; margin-bottom: 15px; border: 2px solid transparent; }
+  .ok { background: #e8f5e9; color: #2e7d32; border-color: #2e7d32; }
+  .fail { background: #ffebee; color: #c62828; border-color: #c62828; }
+
+  .chart-container { background: white; border-radius: 12px; padding: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+  canvas { width: 100%; height: auto; display: block; }
+  
+  .legend { display: flex; justify-content: center; gap: 15px; margin-top: 15px; font-size: 11px; font-weight: 600; }
+  .l-item { display: flex; align-items: center; gap: 5px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <h1>GAP-SAG Tolerance Control</h1>
+  
+  <div class="verdict ok" id="verdict">✓ TOLERANS İÇİNDE</div>
+
+  <div class="input-grid">
+    <div class="input-column">
+      <div class="column-title">HEDEF (Nominal)</div>
+      <div class="input-box">
+        <label class="label-gap">HEDEF GAP</label>
+        <input type="number" id="tGap" value="0" step="0.001">
+      </div>
+      <div class="input-box">
+        <label class="label-sag">HEDEF SAG</label>
+        <input type="number" id="tSag" value="0" step="0.001">
+      </div>
+    </div>
+
+    <div class="input-column">
+      <div class="column-title">ÖLÇÜLEN</div>
+      <div class="input-box">
+        <label class="label-gap">ÖLÇÜLEN GAP</label>
+        <input type="number" id="mGap" value="0.030" step="0.001">
+      </div>
+      <div class="input-box">
+        <label class="label-sag">ÖLÇÜLEN SAG</label>
+        <input type="number" id="mSag" value="0.015" step="0.001">
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="chart-container">
+  <canvas id="chart" width="600" height="600"></canvas>
+  <div class="legend">
+    <div class="l-item" style="color:var(--gap-color)"><span class="dot" style="background:var(--gap-color)"></span> GAP</div>
+    <div class="l-item" style="color:var(--sag-color)"><span class="dot" style="background:var(--sag-color)"></span> SAG</div>
+    <div class="l-item" style="color:var(--red)"><span class="dot" style="background:var(--red)"></span> Ölçüm</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('chart');
+const ctx = canvas.getContext('2d');
+
+function draw() {
+  const tG = parseFloat(document.getElementById('tGap').value) || 0;
+  const tS = parseFloat(document.getElementById('tSag').value) || 0;
+  const mG = parseFloat(document.getElementById('mGap').value) || 0;
+  const mS = parseFloat(document.getElementById('mSag').value) || 0;
+
+  const dG = mG - tG;
+  const dS = mS - tS;
+  const total = Math.abs(dG) + Math.abs(dS);
+
+  const isOk = total <= 0.05 && Math.abs(dG) <= 0.05 && Math.abs(dS) <= 0.05;
+  const v = document.getElementById('verdict');
+  v.className = isOk ? 'verdict ok' : 'verdict fail';
+  v.innerText = isOk ? '✓ TOLERANS İÇİNDE' : '✗ TOLERANS DIŞI - DÜZELTME GEREKLİ';
+
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  const pad = 65;
+  const cw = W - 2 * pad, ch = H - 2 * pad;
+  const limit = 0.06;
+
+  const toX = (val) => pad + (val + limit) / (2 * limit) * cw;
+  const toY = (val) => pad + (limit - val) / (2 * limit) * ch;
+
+  // 1. Eksenler ve Cetvel
+  ctx.strokeStyle = '#555'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(pad, toY(0)); ctx.lineTo(W - pad, toY(0)); // GAP Ekseni
+  ctx.moveTo(toX(0), pad); ctx.lineTo(toX(0), H - pad); // SAG Ekseni
+  ctx.stroke();
+
+  // Çentikler ve Değerler
+  ctx.font = '11px Arial'; ctx.textAlign = 'center'; ctx.fillStyle = '#666';
+  for(let i = -0.05; i <= 0.051; i += 0.01) {
+    let x = toX(i), y = toY(i);
+    ctx.strokeStyle = '#ccc'; ctx.lineWidth = 1;
+    // GAP ekseni çentik
+    ctx.beginPath(); ctx.moveTo(x, toY(0)-4); ctx.lineTo(x, toY(0)+4); ctx.stroke();
+    if(i !== 0) ctx.fillText(i.toFixed(2), x, toY(0)+18);
+    // SAG ekseni çentik
+    ctx.beginPath(); ctx.moveTo(toX(0)-4, y); ctx.lineTo(toX(0)+4, y); ctx.stroke();
+    if(i !== 0) { ctx.textAlign = 'right'; ctx.fillText(i.toFixed(2), toX(0)-8, y+4); ctx.textAlign = 'center'; }
+  }
+
+  // 2. Tolerans Elması (Lacivert)
+  ctx.strokeStyle = '#000080'; ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(toX(0), toY(0.05)); ctx.lineTo(toX(0.05), toY(0));
+  ctx.lineTo(toX(0), toY(-0.05)); ctx.lineTo(toX(-0.05), toY(0));
+  ctx.closePath(); ctx.stroke();
+
+  // 3. Kesikli Bağlantı Çizgileri
+  ctx.setLineDash([5, 5]); ctx.strokeStyle = '#aaa'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(toX(dG), toY(0)); ctx.lineTo(toX(dG), toY(dS));
+  ctx.lineTo(toX(0), toY(dS));
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 4. Noktalar
+  // GAP (Sarı)
+  ctx.fillStyle = '#DAA520'; ctx.beginPath();
+  ctx.arc(toX(dG), toY(0), 6, 0, 7); ctx.fill();
+
+  // SAG (Lacivert)
+  ctx.fillStyle = '#000080'; ctx.beginPath();
+  ctx.arc(toX(0), toY(dS), 6, 0, 7); ctx.fill();
+
+  // ÖLÇÜM (Kırmızı)
+  ctx.fillStyle = '#FF0000'; ctx.beginPath();
+  ctx.arc(toX(dG), toY(dS), 10, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+
+  // Eksen Başlıkları
+  ctx.font = 'bold 15px Arial';
+  ctx.fillStyle = '#DAA520'; ctx.fillText('GAP', W/2, H - 15);
+  ctx.save(); ctx.translate(20, H/2); ctx.rotate(-Math.PI/2);
+  ctx.fillStyle = '#000080'; ctx.fillText('SAG', 0, 0); ctx.restore();
+}
+
+document.querySelectorAll('input').forEach(el => el.addEventListener('input', draw));
+window.onload = draw;
+</script>
+</body>
+</html>
